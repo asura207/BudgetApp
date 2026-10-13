@@ -3,11 +3,9 @@ import { fallbackHolidays } from '../utils/fallbackHolidays';
 import { setLastHolidaySync } from '../storage/mmkv';
 import { Holiday } from '../types/budget';
 
-const PUBLIC_HOLIDAY_API =
-  'https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo';
+const PUBLIC_HOLIDAY_API = 'https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo';
 // 서비스 키 (필요시 대체 가능하도록 설정)
-const API_KEY =
-  'REDACTED_API_KEY';
+const API_KEY = 'YOUR_PUBLIC_DATA_HOLIDAY_API_KEY';
 
 export const holidayService = {
   seedFallbackHolidays(): void {
