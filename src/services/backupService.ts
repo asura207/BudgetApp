@@ -23,7 +23,7 @@ import CryptoJS from 'crypto-js';
 
 const { SmsHistoryParserModule } = NativeModules;
 const BUGET_API_KEY = 'YOUR_BUGET_API_KEY';
-const BUGET_HMAC_SECRET = '<YOUR_DB_PASSWORD>';
+const BUGET_HMAC_SECRET = 'YOUR_BUGET_HMAC_SECRET';
 const API_BASE_URL = 'http://YOUR_SERVER_IP:8000';
 
 /**
