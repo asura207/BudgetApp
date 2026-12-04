@@ -35,7 +35,7 @@ function MainTabContainer({ navigation }: any) {
             onOpenSettings={() => setActiveTab("SETTINGS")}
           />
         )}
-        {activeTab === "STATS" && <StatisticsScreen />}
+        {activeTab === "STATS" && <StatisticsScreen navigation={navigation} />}
         {activeTab === "SETTINGS" && (
           <SettingsScreen
             navigation={navigation}
@@ -164,6 +164,11 @@ export const AppNavigator = () => {
           name="ParseExceptions"
           component={ParseExceptionsScreen}
           options={{ headerShown: true, title: "🚫 파싱 예외 문구 관리" }}
+        />
+        <Stack.Screen
+          name="CardMonthlyDetail"
+          component={require('../screens/CardMonthlyDetailScreen').CardMonthlyDetailScreen}
+          options={{ headerShown: true, title: "💳 카드사별 월간 상세" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

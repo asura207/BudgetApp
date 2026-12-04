@@ -126,6 +126,7 @@ export interface BudgetAppBackupData {
   parseExceptions: { keyword: string; applyPush: boolean; applySms: boolean }[];
   manualInstallments: { [yearMonth: string]: number };
   rawAppNotifications?: AppNotificationRaw[];
+  ignoredTransactions?: string[];
 }
 
 export const backupService = {
@@ -152,6 +153,15 @@ export const backupService = {
     const customHolidays = holidayDao.getAllCustomHolidays();
     const parseExceptions = parseExceptionDao.getAllExceptions();
     const rawAppNotifications = appNotificationDao.getRecentNotifications();
+
+    const ignoredTransactions: string[] = [];
+    try {
+      const res = safeDbExecute('SELECT signature FROM ignored_transactions;');
+      const rows = res.rows?._array || [];
+      rows.forEach((r: any) => {
+        if (r.signature) ignoredTransactions.push(r.signature);
+      });
+    } catch (e) {}
 
     // 최근 24개월 수동 입력 할부금 수집
     const manualInstallments: { [yearMonth: string]: number } = {};
@@ -184,6 +194,7 @@ export const backupService = {
       })),
       manualInstallments,
       rawAppNotifications,
+      ignoredTransactions,
     };
 
     return JSON.stringify(backupObj, null, 2);
@@ -528,6 +539,17 @@ export const backupService = {
 
       // 8. 복구 완료 후 applySms가 true인 진짜 파싱 예외 단어에 대해서만 정제 삭제 실행 (네이버페이는 보존)
       transactionDao.purgeAllExceptionMatchedTransactions();
+
+      // 9. 수동 삭제 이력(ignoredTransactions) 복구
+      if (Array.isArray(data.ignoredTransactions)) {
+        data.ignoredTransactions.forEach((sig) => {
+          if (typeof sig === 'string') {
+            try {
+              safeDbExecute('INSERT OR IGNORE INTO ignored_transactions (signature) VALUES (?);', [sig]);
+            } catch (e) {}
+          }
+        });
+      }
 
       return {
         success: true,

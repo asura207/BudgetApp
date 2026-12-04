@@ -184,6 +184,14 @@ export const initDatabase = (): void => {
     try {
       safeDbExecute('ALTER TABLE app_notifications_raw ADD COLUMN is_bookmarked BOOLEAN DEFAULT 0;');
     } catch (e) {}
+
+    // 수동 삭제(차단)된 자동 수신 내역 기록용 테이블
+    safeDbExecute(`
+      CREATE TABLE IF NOT EXISTS ignored_transactions (
+        signature TEXT PRIMARY KEY NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
   } catch (fatal) {
     console.error('Database Initialization Fatal Error:', fatal);
   }

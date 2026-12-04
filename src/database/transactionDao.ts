@@ -17,6 +17,16 @@ export const transactionDao = {
 
     // 중복 체크: 시분초(created_at) OR 날짜(date), 사용처(merchant), 금액(amount)이 동일한 기존 기록이 있는지 확인
     if (tx.createdAt) {
+      const signature = `${tx.merchant}_${tx.amount}_${tx.createdAt}`;
+      const ignoredCheck = safeDbExecute(
+        'SELECT COUNT(*) as count FROM ignored_transactions WHERE signature = ?;',
+        [signature]
+      );
+      if ((ignoredCheck.rows?._array?.[0]?.count || 0) > 0) {
+        console.log(`⚠️ 수동 삭제(차단)된 자동 수신 내역 재등록 방지: ${tx.merchant}`);
+        return;
+      }
+
       const dupCheck = safeDbExecute(
         'SELECT COUNT(*) as count FROM transactions WHERE merchant = ? AND amount = ? AND created_at = ?;',
         [tx.merchant, tx.amount, tx.createdAt]
@@ -103,6 +113,17 @@ export const transactionDao = {
   },
 
   deleteTransaction(id: string): void {
+    // 자동 수신 내역 삭제 시 재동기화 차단을 위해 signature 기록
+    try {
+      const res = safeDbExecute('SELECT merchant, amount, created_at FROM transactions WHERE id = ? LIMIT 1;', [id]);
+      const row = res.rows?._array?.[0];
+      if (row && row.created_at) {
+        const signature = `${row.merchant}_${row.amount}_${row.created_at}`;
+        safeDbExecute('INSERT OR IGNORE INTO ignored_transactions (signature) VALUES (?);', [signature]);
+        console.log(`🚫 자동 수신 내역 수동 삭제 - 이후 재동기화 차단됨: ${signature}`);
+      }
+    } catch(e) {}
+
     safeDbExecute('DELETE FROM transactions WHERE id = ?;', [id]);
     DeviceEventEmitter.emit('TRANSACTION_UPDATED');
   },

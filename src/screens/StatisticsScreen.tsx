@@ -16,7 +16,7 @@ import { getRecurringOccurrencesForMonth, RecurringOccurrence } from '../utils/r
 import { getNicknameCreatedAt, getManualInstallment, getMonthlyBudget } from '../storage/mmkv';
 import { RecurringRule, Transaction } from '../types/budget';
 
-export const StatisticsScreen = () => {
+export const StatisticsScreen = ({ navigation }: any) => {
   const nicknameCreatedAtStr = getNicknameCreatedAt();
   const nicknameStartYear = dayjs(nicknameCreatedAtStr).year();
   const currentYearNum = dayjs().year();
@@ -578,6 +578,24 @@ export const StatisticsScreen = () => {
                 xAxisColor="#E0E0E0"
                 yAxisColor="#E0E0E0"
                 noOfSections={4}
+                renderTooltip={(item: any, index: number) => {
+                  return (
+                    <View
+                      style={{
+                        marginBottom: 20,
+                        marginLeft: -20,
+                        backgroundColor: '#FF9800',
+                        paddingHorizontal: 8,
+                        paddingVertical: 6,
+                        borderRadius: 4,
+                      }}
+                    >
+                      <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
+                        {Math.round(item.value * 10000).toLocaleString()}원
+                      </Text>
+                    </View>
+                  );
+                }}
               />
             </ScrollView>
           </View>
@@ -636,13 +654,18 @@ export const StatisticsScreen = () => {
 
             {monthCardStats.list.length > 0 ? (
               monthCardStats.list.map((item) => (
-                <View key={item.company} style={styles.tableRow}>
+                <TouchableOpacity
+                  key={item.company}
+                  style={styles.tableRow}
+                  activeOpacity={0.7}
+                  onPress={() => navigation?.navigate('CardMonthlyDetail', { yearMonth: monthPrefix, cardCompany: item.company })}
+                >
                   <Text style={[styles.tdBold, { flex: 2 }]}>{item.company}</Text>
                   <Text style={[styles.tdExpense, { flex: 2 }]}>
                     {item.amount.toLocaleString()} 원
                   </Text>
                   <Text style={[styles.tdPercent, { flex: 1 }]}>{item.percentage}%</Text>
-                </View>
+                </TouchableOpacity>
               ))
             ) : (
               <View style={styles.emptyTableBox}>
