@@ -153,15 +153,7 @@ export const backupService = {
     const customHolidays = holidayDao.getAllCustomHolidays();
     const parseExceptions = parseExceptionDao.getAllExceptions();
     const rawAppNotifications = appNotificationDao.getRecentNotifications();
-
-    const ignoredTransactions: string[] = [];
-    try {
-      const res = safeDbExecute('SELECT signature FROM ignored_transactions;');
-      const rows = res.rows?._array || [];
-      rows.forEach((r: any) => {
-        if (r.signature) ignoredTransactions.push(r.signature);
-      });
-    } catch (e) {}
+    const ignoredTransactions = transactionDao.getAllIgnoredSignatures();
 
     // 최근 24개월 수동 입력 할부금 수집
     const manualInstallments: { [yearMonth: string]: number } = {};
@@ -432,10 +424,50 @@ export const backupService = {
         });
       }
 
-      // 3. 거래 내역 복구 (applySms가 false인 네이버페이는 차단 없이 안전하게 복구 인서트)
+      // 2-1. 수동 삭제 블랙리스트(ignoredTransactions)를 거래 내역 복구보다 먼저 복원하여 차단 건 유입 원천 방지
+      const rawIgnored =
+        data.ignoredTransactions || (data as any).ignored_transactions;
+      if (Array.isArray(rawIgnored)) {
+        rawIgnored.forEach((item: any) => {
+          const sig =
+            typeof item === "string"
+              ? item
+              : typeof item?.signature === "string"
+                ? item.signature
+                : "";
+          if (sig) {
+            try {
+              transactionDao.insertIgnoredSignature(sig);
+            } catch (e) {
+              // Ignore
+            }
+          }
+        });
+      }
+
+      // 3. 거래 내역 복구 (camelCase / snake_case 호환 및 원본 syncSignature 보존)
       if (Array.isArray(data.transactions)) {
-        data.transactions.forEach((tx) => {
+        data.transactions.forEach((rawTx: any) => {
           try {
+            const tx: Transaction = {
+              id: String(rawTx.id),
+              date: rawTx.date,
+              categoryType: rawTx.categoryType || rawTx.category_type || "EXPENSE",
+              amount: Number(rawTx.amount),
+              merchant: rawTx.merchant || "",
+              paymentType: rawTx.paymentType || rawTx.payment_type || "CARD",
+              cardCompany:
+                rawTx.cardCompany || rawTx.card_company || undefined,
+              installmentType:
+                rawTx.installmentType || rawTx.installment_type || "LUMP_SUM",
+              installmentMonths: Number(
+                rawTx.installmentMonths ?? rawTx.installment_months ?? 1,
+              ),
+              isRecurring: Boolean(rawTx.isRecurring ?? rawTx.is_recurring),
+              createdAt: rawTx.createdAt || rawTx.created_at || undefined,
+              syncSignature:
+                rawTx.syncSignature || rawTx.sync_signature || undefined,
+            };
             transactionDao.insertTransaction(tx);
           } catch (e) {
             // Ignore duplicate insert errors
@@ -539,17 +571,6 @@ export const backupService = {
 
       // 8. 복구 완료 후 applySms가 true인 진짜 파싱 예외 단어에 대해서만 정제 삭제 실행 (네이버페이는 보존)
       transactionDao.purgeAllExceptionMatchedTransactions();
-
-      // 9. 수동 삭제 이력(ignoredTransactions) 복구
-      if (Array.isArray(data.ignoredTransactions)) {
-        data.ignoredTransactions.forEach((sig) => {
-          if (typeof sig === 'string') {
-            try {
-              safeDbExecute('INSERT OR IGNORE INTO ignored_transactions (signature) VALUES (?);', [sig]);
-            } catch (e) {}
-          }
-        });
-      }
 
       return {
         success: true,

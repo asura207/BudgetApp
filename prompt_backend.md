@@ -16,13 +16,14 @@
 ### [2] 데이터베이스 스키마
 모바일 앱이 전송하는 JSON 페이로드를 받아 저장할 대상 테이블 구조입니다. (모든 테이블은 `user_key`를 복합 기본키로 갖습니다.)
 
-- `transactions`
+- `transactions` (`sync_signature` 컬럼 포함)
 - `recurring_rules`
 - `holidays`
 - `app_notifications_raw` (여기서는 `is_bookmarked` 필드가 true 인 항목만 넘어옵니다)
 - `parse_exceptions`
 - `manual_installments`
 - `user_settings`
+- `ignored_transactions` (자동 수신 결제 내역 수동 삭제 시 재동기화 방지용 블랙리스트 `signature` 목록; JSON 키 `ignoredTransactions: string[]`)
 
 > 참고: 테이블 생성은 모바일 쪽이 아닌 이 백엔드 서버 기동 시 `CREATE TABLE IF NOT EXISTS`를 통해 자동으로 준비되도록 구성해 주세요.
 

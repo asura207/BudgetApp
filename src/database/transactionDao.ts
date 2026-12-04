@@ -15,18 +15,41 @@ export const transactionDao = {
       return;
     }
 
-    // 중복 체크: 시분초(created_at) OR 날짜(date), 사용처(merchant), 금액(amount)이 동일한 기존 기록이 있는지 확인
-    if (tx.createdAt) {
-      const signature = `${tx.merchant}_${tx.amount}_${tx.createdAt}`;
+    // 자동 수신 원본 시그니처 판별 (수동 입력 일반 거래는 syncSignature가 없음)
+    const isAutoSynced = Boolean(tx.syncSignature || (tx.createdAt && String(tx.id).includes('_')));
+    const syncSig = isAutoSynced
+      ? tx.syncSignature || `${tx.merchant}_${tx.amount}_${tx.createdAt || tx.date}`
+      : undefined;
+
+    // 1. 수동 삭제(블랙리스트) 이력 체크: 원본 syncSignature 또는 현재 시그니처가 차단 목록에 있으면 스킵
+    const candidateSigs = new Set<string>();
+    if (syncSig) candidateSigs.add(syncSig);
+    if (tx.createdAt) candidateSigs.add(`${tx.merchant}_${tx.amount}_${tx.createdAt}`);
+
+    for (const sig of candidateSigs) {
       const ignoredCheck = safeDbExecute(
         'SELECT COUNT(*) as count FROM ignored_transactions WHERE signature = ?;',
-        [signature]
+        [sig]
       );
       if ((ignoredCheck.rows?._array?.[0]?.count || 0) > 0) {
-        console.log(`⚠️ 수동 삭제(차단)된 자동 수신 내역 재등록 방지: ${tx.merchant}`);
+        console.log(`⚠️ 수동 삭제(차단)된 자동 수신 내역 재등록 방지: ${sig}`);
         return;
       }
+    }
 
+    // 2. 중복 체크: 원본 sync_signature (사용처/금액을 사용자가 수정했더라도 중복 방지) 및 기존 컬럼 기준 확인
+    if (syncSig) {
+      const sigDupCheck = safeDbExecute(
+        'SELECT COUNT(*) as count FROM transactions WHERE sync_signature = ?;',
+        [syncSig]
+      );
+      if ((sigDupCheck.rows?._array?.[0]?.count || 0) > 0) {
+        console.log(`⚠️ 동일한 원본 sync_signature(${syncSig})가 이미 존재하여 중복 추가를 방지했습니다.`);
+        return;
+      }
+    }
+
+    if (tx.createdAt) {
       const dupCheck = safeDbExecute(
         'SELECT COUNT(*) as count FROM transactions WHERE merchant = ? AND amount = ? AND created_at = ?;',
         [tx.merchant, tx.amount, tx.createdAt]
@@ -54,8 +77,8 @@ export const transactionDao = {
 
     if (tx.createdAt) {
       safeDbExecute(
-        `INSERT INTO transactions (id, date, category_type, amount, merchant, payment_type, card_company, installment_type, installment_months, is_recurring, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        `INSERT INTO transactions (id, date, category_type, amount, merchant, payment_type, card_company, installment_type, installment_months, is_recurring, created_at, sync_signature)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           tx.id,
           tx.date,
@@ -68,12 +91,13 @@ export const transactionDao = {
           tx.installmentMonths,
           tx.isRecurring ? 1 : 0,
           tx.createdAt,
+          syncSig || null,
         ]
       );
     } else {
       safeDbExecute(
-        `INSERT INTO transactions (id, date, category_type, amount, merchant, payment_type, card_company, installment_type, installment_months, is_recurring)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        `INSERT INTO transactions (id, date, category_type, amount, merchant, payment_type, card_company, installment_type, installment_months, is_recurring, sync_signature)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           tx.id,
           tx.date,
@@ -85,6 +109,7 @@ export const transactionDao = {
           tx.installmentType,
           tx.installmentMonths,
           tx.isRecurring ? 1 : 0,
+          syncSig || null,
         ]
       );
     }
@@ -94,7 +119,7 @@ export const transactionDao = {
   updateTransaction(tx: Transaction): void {
     safeDbExecute(
       `UPDATE transactions
-       SET date = ?, category_type = ?, amount = ?, merchant = ?, payment_type = ?, card_company = ?, installment_type = ?, installment_months = ?, is_recurring = ?
+       SET date = ?, category_type = ?, amount = ?, merchant = ?, payment_type = ?, card_company = ?, installment_type = ?, installment_months = ?, is_recurring = ?, sync_signature = COALESCE(?, sync_signature)
        WHERE id = ?;`,
       [
         tx.date,
@@ -106,6 +131,7 @@ export const transactionDao = {
         tx.installmentType,
         tx.installmentMonths,
         tx.isRecurring ? 1 : 0,
+        tx.syncSignature || null,
         tx.id,
       ]
     );
@@ -113,19 +139,41 @@ export const transactionDao = {
   },
 
   deleteTransaction(id: string): void {
-    // 자동 수신 내역 삭제 시 재동기화 차단을 위해 signature 기록
+    // 자동 수신 내역(sync_signature 보유 또는 네이티브 수신 ID 형식) 삭제 시에만 블랙리스트에 영구 기록
     try {
-      const res = safeDbExecute('SELECT merchant, amount, created_at FROM transactions WHERE id = ? LIMIT 1;', [id]);
+      const res = safeDbExecute(
+        'SELECT id, merchant, amount, created_at, sync_signature FROM transactions WHERE id = ? LIMIT 1;',
+        [id]
+      );
       const row = res.rows?._array?.[0];
-      if (row && row.created_at) {
-        const signature = `${row.merchant}_${row.amount}_${row.created_at}`;
-        safeDbExecute('INSERT OR IGNORE INTO ignored_transactions (signature) VALUES (?);', [signature]);
-        console.log(`🚫 자동 수신 내역 수동 삭제 - 이후 재동기화 차단됨: ${signature}`);
+      if (row) {
+        const isAutoRow = Boolean(row.sync_signature || (String(row.id).includes('_') && row.created_at));
+        if (isAutoRow) {
+          const signature = row.sync_signature || `${row.merchant}_${row.amount}_${row.created_at}`;
+          safeDbExecute('INSERT OR IGNORE INTO ignored_transactions (signature) VALUES (?);', [signature]);
+          console.log(`🚫 자동 수신 내역 수동 삭제 - 이후 재동기화 차단됨: ${signature}`);
+        }
       }
-    } catch(e) {}
+    } catch (e) {}
 
     safeDbExecute('DELETE FROM transactions WHERE id = ?;', [id]);
     DeviceEventEmitter.emit('TRANSACTION_UPDATED');
+  },
+
+  getAllIgnoredSignatures(): string[] {
+    try {
+      const res = safeDbExecute('SELECT signature FROM ignored_transactions ORDER BY created_at ASC;');
+      const rows = res.rows?._array || [];
+      return rows.map((r: any) => String(r.signature)).filter(Boolean);
+    } catch (e) {
+      return [];
+    }
+  },
+
+  insertIgnoredSignature(signature: string): void {
+    const trimmed = signature.trim();
+    if (!trimmed) return;
+    safeDbExecute('INSERT OR IGNORE INTO ignored_transactions (signature) VALUES (?);', [trimmed]);
   },
 
   deleteTransactionsByKeyword(keyword: string): number {
@@ -195,6 +243,7 @@ export const transactionDao = {
       installmentMonths: row.installment_months,
       isRecurring: Boolean(row.is_recurring),
       createdAt: row.created_at,
+      syncSignature: row.sync_signature || undefined,
     }));
   },
 
@@ -217,6 +266,7 @@ export const transactionDao = {
       installmentMonths: row.installment_months,
       isRecurring: Boolean(row.is_recurring),
       createdAt: row.created_at,
+      syncSignature: row.sync_signature || undefined,
     }));
   },
 
@@ -239,6 +289,7 @@ export const transactionDao = {
       installmentMonths: row.installment_months,
       isRecurring: Boolean(row.is_recurring),
       createdAt: row.created_at,
+      syncSignature: row.sync_signature || undefined,
     }));
   },
 
@@ -260,6 +311,7 @@ export const transactionDao = {
       installmentMonths: row.installment_months,
       isRecurring: Boolean(row.is_recurring),
       createdAt: row.created_at,
+      syncSignature: row.sync_signature || undefined,
     }));
   },
 };

@@ -61,7 +61,8 @@ export const initDatabase = (): void => {
         installment_type TEXT NOT NULL,
         installment_months INTEGER DEFAULT 1,
         is_recurring BOOLEAN DEFAULT 0,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        sync_signature TEXT
       );
     `);
 
@@ -192,6 +193,26 @@ export const initDatabase = (): void => {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    try {
+      safeDbExecute('ALTER TABLE transactions ADD COLUMN sync_signature TEXT;');
+    } catch (e) {}
+
+    try {
+      safeDbExecute('CREATE INDEX IF NOT EXISTS idx_transactions_sync_sig ON transactions(sync_signature);');
+    } catch (e) {}
+
+    // 기존 자동 파싱 건(ID에 '_'가 포함된 네이티브 수신 건)에 원본 sync_signature 백필
+    try {
+      safeDbExecute(`
+        UPDATE transactions
+        SET sync_signature = merchant || '_' || amount || '_' || created_at
+        WHERE sync_signature IS NULL
+          AND id LIKE '%\\_%' ESCAPE '\\'
+          AND is_recurring = 0
+          AND created_at IS NOT NULL;
+      `);
+    } catch (e) {}
   } catch (fatal) {
     console.error('Database Initialization Fatal Error:', fatal);
   }

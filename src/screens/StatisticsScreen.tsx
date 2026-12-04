@@ -1,9 +1,10 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   DeviceEventEmitter,
 } from 'react-native';
@@ -50,6 +51,15 @@ export const StatisticsScreen = ({ navigation }: any) => {
   const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
   const [allInstallmentTxs, setAllInstallmentTxs] = useState<Transaction[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
+
+  // 막대 차트 터치 툴팁 상태 (선택 막대 인덱스, 측정된 말풍선 너비, 바 터치 여부 플래그)
+  const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
+  const [tooltipWidth, setTooltipWidth] = useState<number>(100);
+  const barTouchActiveRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    setSelectedBarIndex(null);
+  }, [selectedYear, activeTab]);
 
   const loadStatsData = useCallback(() => {
     const txs = transactionDao.getTransactionsByYear(String(selectedYear));
@@ -145,16 +155,36 @@ export const StatisticsScreen = ({ navigation }: any) => {
     });
   }, [selectedYear, allInstallmentTxs, refreshTick]);
 
-  // gifted-charts 차트 바 데이터 생성
+  // gifted-charts 차트 바 데이터 생성 (선택된 막대는 주황색 하이라이트)
+  const BAR_CHART_HEIGHT = 180;
+  const BAR_WIDTH = 16;
+  const BAR_SPACING = 14;
+  const BAR_INITIAL_SPACING = 14;
+  const BAR_Y_AXIS_WIDTH = 40;
+
   const barData = useMemo(
     () =>
-      monthlyExpenseData.map((d) => ({
+      monthlyExpenseData.map((d, idx) => ({
         value: d.expense / 10000, // 만원 단위 표기
+        rawExpense: d.expense,
         label: d.monthName,
-        frontColor: '#2196F3',
+        frontColor: selectedBarIndex === idx ? '#FF9800' : '#2196F3',
       })),
-    [monthlyExpenseData]
+    [monthlyExpenseData, selectedBarIndex]
   );
+
+  // 최고 높이 막대 위 말풍선이 잘리지 않도록 상단 25% 여유치 확보 (4섹션 배수 정렬)
+  const barChartMaxValue = useMemo(() => {
+    const maxVal = monthlyExpenseData.reduce(
+      (max, d) => Math.max(max, d.expense / 10000),
+      0
+    );
+    if (maxVal <= 0) return 10;
+    return Math.max(4, Math.ceil((maxVal * 1.25) / 4) * 4);
+  }, [monthlyExpenseData]);
+
+  const barChartTotalWidth =
+    BAR_Y_AXIS_WIDTH + BAR_INITIAL_SPACING + 12 * (BAR_WIDTH + BAR_SPACING) + 8;
 
   const totalYearExpense = useMemo(
     () => monthlyExpenseData.reduce((sum, d) => sum + d.expense, 0),
@@ -190,8 +220,17 @@ export const StatisticsScreen = ({ navigation }: any) => {
     });
 
     const occurrences = selectedYearOccurrencesByMonth[selectedMonth - 1] || [];
-    occurrences.forEach(({ rule }) => {
+    occurrences.forEach(({ rule, effectiveDate }) => {
       if (rule.categoryType === 'EXPENSE') {
+        const alreadyInDb = monthTxs.some(
+          (tx) =>
+            tx.isRecurring &&
+            tx.merchant === rule.merchant &&
+            tx.amount === rule.amount &&
+            tx.date === effectiveDate
+        );
+        if (alreadyInDb) return;
+
         const companyName =
           rule.paymentType === 'CARD'
             ? rule.cardCompany || '기타 카드'
@@ -422,7 +461,19 @@ export const StatisticsScreen = ({ navigation }: any) => {
   const isUnderBudget = monthBalance >= 0;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      onTouchEnd={() => {
+        if (barTouchActiveRef.current) {
+          barTouchActiveRef.current = false;
+          return;
+        }
+        if (selectedBarIndex !== null) {
+          setSelectedBarIndex(null);
+        }
+      }}
+    >
       {/* 연도 선택기 (닉네임 설정일 시작 연도 기준 제한) */}
       <View style={styles.yearPickerRow}>
         <TouchableOpacity
@@ -566,37 +617,115 @@ export const StatisticsScreen = ({ navigation }: any) => {
           {/* 지출 막대 차트 */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>📊 1~12월 지출 차트 (단위: 만원)</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 16 }}>
-              <BarChart
-                data={barData}
-                barWidth={16}
-                spacing={12}
-                roundedTop
-                hideRules
-                xAxisThickness={1}
-                yAxisThickness={1}
-                xAxisColor="#E0E0E0"
-                yAxisColor="#E0E0E0"
-                noOfSections={4}
-                renderTooltip={(item: any, index: number) => {
+            <Text style={styles.chartHintText}>
+              막대(또는 월 컬럼)를 터치하면 정확한 원 단위 사용 금액이 표시됩니다.
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginTop: 12 }}
+              contentContainerStyle={{ paddingTop: 32, paddingRight: 8 }}
+            >
+              <View style={{ position: 'relative', width: barChartTotalWidth }}>
+                <BarChart
+                  data={barData}
+                  height={BAR_CHART_HEIGHT}
+                  maxValue={barChartMaxValue}
+                  barWidth={BAR_WIDTH}
+                  spacing={BAR_SPACING}
+                  initialSpacing={BAR_INITIAL_SPACING}
+                  yAxisLabelWidth={BAR_Y_AXIS_WIDTH}
+                  disableScroll
+                  disablePress
+                  roundedTop
+                  hideRules
+                  xAxisThickness={1}
+                  yAxisThickness={1}
+                  xAxisColor="#E0E0E0"
+                  yAxisColor="#E0E0E0"
+                  noOfSections={4}
+                />
+
+                {/* 소액/0원 막대도 쉽게 터치할 수 있는 1~12월 전체 높이 투명 컬럼 터치 영역 */}
+                {monthlyExpenseData.map((d, idx) => {
+                  const barLeftX =
+                    BAR_Y_AXIS_WIDTH +
+                    BAR_INITIAL_SPACING +
+                    idx * (BAR_WIDTH + BAR_SPACING);
+                  const hitWidth = BAR_WIDTH + BAR_SPACING;
+                  return (
+                    <Pressable
+                      key={d.month}
+                      hitSlop={{ top: 12, bottom: 8, left: 2, right: 2 }}
+                      onPressIn={() => {
+                        barTouchActiveRef.current = true;
+                      }}
+                      onPress={() => {
+                        setSelectedBarIndex((prev) => (prev === idx ? null : idx));
+                      }}
+                      style={{
+                        position: 'absolute',
+                        left: barLeftX - BAR_SPACING / 2,
+                        bottom: 24,
+                        width: hitWidth,
+                        height: BAR_CHART_HEIGHT + 44,
+                        zIndex: 10,
+                      }}
+                    />
+                  );
+                })}
+
+                {/* 선택된 막대 상단 플로팅 금액 말풍선 (좌/우 경계 잘림 자동 보정) */}
+                {selectedBarIndex !== null && monthlyExpenseData[selectedBarIndex] && (() => {
+                  const targetData = monthlyExpenseData[selectedBarIndex];
+                  const barValueMan = Math.max(0, targetData.expense / 10000);
+                  const barHeightPx =
+                    barChartMaxValue > 0
+                      ? Math.min(
+                          BAR_CHART_HEIGHT,
+                          (barValueMan / barChartMaxValue) * BAR_CHART_HEIGHT
+                        )
+                      : 0;
+                  const barLeftX =
+                    BAR_Y_AXIS_WIDTH +
+                    BAR_INITIAL_SPACING +
+                    selectedBarIndex * (BAR_WIDTH + BAR_SPACING);
+                  const barCenterX = barLeftX + BAR_WIDTH / 2;
+                  const clampedLeft = Math.max(
+                    BAR_Y_AXIS_WIDTH + 2,
+                    Math.min(
+                      barCenterX - tooltipWidth / 2,
+                      barChartTotalWidth - tooltipWidth - 4
+                    )
+                  );
+                  const formattedWon = `${targetData.expense < 0 ? '-' : ''}${Math.abs(
+                    targetData.expense
+                  ).toLocaleString()}원`;
+
                   return (
                     <View
-                      style={{
-                        marginBottom: 20,
-                        marginLeft: -20,
-                        backgroundColor: '#FF9800',
-                        paddingHorizontal: 8,
-                        paddingVertical: 6,
-                        borderRadius: 4,
+                      pointerEvents="none"
+                      onLayout={(e) => {
+                        const w = e.nativeEvent.layout.width;
+                        if (w > 0 && Math.abs(w - tooltipWidth) > 1) {
+                          setTooltipWidth(w);
+                        }
                       }}
+                      style={[
+                        styles.barTooltipBubble,
+                        {
+                          left: clampedLeft,
+                          bottom: 60 + barHeightPx + 8,
+                        },
+                      ]}
                     >
-                      <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-                        {Math.round(item.value * 10000).toLocaleString()}원
+                      <Text style={styles.barTooltipText}>
+                        {targetData.monthName}: {formattedWon}
                       </Text>
                     </View>
                   );
-                }}
-              />
+                })()}
+              </View>
             </ScrollView>
           </View>
 
@@ -660,7 +789,7 @@ export const StatisticsScreen = ({ navigation }: any) => {
                   activeOpacity={0.7}
                   onPress={() => navigation?.navigate('CardMonthlyDetail', { yearMonth: monthPrefix, cardCompany: item.company })}
                 >
-                  <Text style={[styles.tdBold, { flex: 2 }]}>{item.company}</Text>
+                  <Text style={[styles.tdBold, { flex: 2 }]}>{item.company} ➔</Text>
                   <Text style={[styles.tdExpense, { flex: 2 }]}>
                     {item.amount.toLocaleString()} 원
                   </Text>
@@ -1134,5 +1263,28 @@ const styles = StyleSheet.create({
   emptyTableText: {
     fontSize: 13,
     color: '#9E9E9E',
+  },
+  chartHintText: {
+    fontSize: 11,
+    color: '#757575',
+    marginTop: 4,
+  },
+  barTooltipBubble: {
+    position: 'absolute',
+    backgroundColor: '#263238',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    zIndex: 20,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+  },
+  barTooltipText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
 });

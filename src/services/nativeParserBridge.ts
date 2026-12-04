@@ -33,6 +33,8 @@ export const subscribeNativePaymentEvents = (
         lastEventKey = eventKey;
         lastEventTime = now;
 
+        const syncSignature = `${event.merchant}_${event.amount}_${event.createdAt || event.date}`;
+
         const tx: Transaction = {
           id: `${now}_${Math.random().toString(36).substring(2, 7)}`,
           date: event.date,
@@ -46,6 +48,7 @@ export const subscribeNativePaymentEvents = (
           installmentMonths: event.installmentMonths || 1,
           isRecurring: false,
           createdAt: event.createdAt,
+          syncSignature,
         };
 
         transactionDao.insertTransaction(tx);

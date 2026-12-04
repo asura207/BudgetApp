@@ -132,6 +132,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       installmentType: paymentType === 'CASH' ? 'LUMP_SUM' : installmentType,
       installmentMonths: paymentType === 'CASH' || installmentType === 'LUMP_SUM' ? 1 : months,
       isRecurring: initialData ? initialData.isRecurring : false,
+      createdAt: initialData?.createdAt,
+      syncSignature: initialData?.syncSignature,
     };
 
     onSave(tx);

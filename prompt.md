@@ -236,3 +236,13 @@
 - **매주 특정 요일(토요일 등) 및 매일 반복 정기결제 달력 미표시 버그 수정**:
   - `recurringUtils.ts`: `WEEKLY_DAYS`(매주 토요일 등)와 `DAILY` 지출 규칙까지 `getNextBusinessDay()`로 영업일 이관되어 모든 토요일 결제건이 월요일로 밀려 토요일 달력 셀에서 사라지던 문제를 수정. `MONTHLY_DAY` 지출만 영업일 이관을 유지하고 `WEEKLY_DAYS`/`DAILY`는 지정한 요일/날짜에 그대로 표시되도록 개선 (`daysOfWeek` 숫자 정규화 및 `startDate` 10자리 날짜 정규화 포함).
   - `RecurringRuleModal.tsx`: 특정 요일 선택 시 주말/공휴일 이관 없이 해당 요일에 그대로 반영됨을 안내 문구로 명시.
+
+#### 7. 카드사별 월간 상세, 지출 차트 인터랙티브 툴팁, 자동 수신 수동 삭제 블랙리스트 연동 (2026-12 반영 완료)
+- **통계 > 월별 카드사별 지출 상세 화면(`CardMonthlyDetailScreen.tsx`) 추가**:
+  - `StatisticsScreen.tsx`의 `월별 카드사별 지출 합계` 행 클릭 시 `{ yearMonth, cardCompany }`를 전달해 해당 월·카드사 결제 내역만 모아서 조회/수정/삭제할 수 있는 상세 화면 연동 (`AppNavigator.tsx`).
+  - 정기결제 DB 중복 제외(`alreadyInDb`) 조건을 통계 합계와 100% 일치시키고, 취소/차감(음수) 부호 표기 및 할부 원금 병기 보완.
+- **통계 > 1~12월 지출 막대 차트 터치 말풍선(Tooltip) 고도화**:
+  - 소액/0원 막대도 쉽게 터치되도록 1~12월 전체 높이 컬럼 `Pressable` 터치 영역(`hitSlop` 포함) 적용, 선택 막대 재터치 및 차트 외부 터치 시 즉시 토글 해제, 1월/12월 좌우 경계 및 상단 잘림 자동 클램핑 보정, 원 단위 정확한 정수 금액(`1,250,000원`) 표기.
+- **자동 수신 내역 수동 삭제 시 재동기화 영구 차단(`ignored_transactions` & `sync_signature`) 및 원격 백업 연동**:
+  - `db.ts`, `transactionDao.ts`, `nativeParserBridge.ts`, `TransactionModal.tsx`: 자동 파싱 건에만 원본 식별자 `sync_signature`를 부여·보존하여 사용처/금액 수정 후 삭제하더라도 재동기화(SMS/MMS/RCS/Push) 시 재등록을 완벽 차단하고, 수동 직접 입력 내역 삭제 시에는 블랙리스트에 쌓이지 않도록 분리.
+  - `backupService.ts`: 로컬/원격 백업 JSON 페이로드에 `ignoredTransactions: string[]` 및 각 거래의 `syncSignature`를 포함해 FastAPI 백엔드로 전송하고, 복원 시 거래 복구 이전에 블랙리스트를 최우선 복원(`ignoredTransactions` / `ignored_transactions` 및 문자열/객체 배열 모두 호환).

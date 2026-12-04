@@ -16,6 +16,7 @@ export interface Transaction {
   installmentMonths: number;
   isRecurring: boolean;
   createdAt?: string;
+  syncSignature?: string; // 자동 수신(SMS/MMS/RCS/Push) 원본 식별 시그니처
 }
 
 export interface RecurringRule {

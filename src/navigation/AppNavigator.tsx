@@ -7,6 +7,7 @@ import { initDatabase } from "../database/db";
 import { getNickname } from "../storage/mmkv";
 
 import { AppNotificationsScreen } from "../screens/AppNotificationsScreen";
+import { CardMonthlyDetailScreen } from "../screens/CardMonthlyDetailScreen";
 import { CustomHolidayScreen } from "../screens/CustomHolidayScreen";
 import { DailyDetailScreen } from "../screens/DailyDetailScreen";
 import { MainCalendarScreen } from "../screens/MainCalendarScreen";
@@ -167,7 +168,7 @@ export const AppNavigator = () => {
         />
         <Stack.Screen
           name="CardMonthlyDetail"
-          component={require('../screens/CardMonthlyDetailScreen').CardMonthlyDetailScreen}
+          component={CardMonthlyDetailScreen}
           options={{ headerShown: true, title: "💳 카드사별 월간 상세" }}
         />
       </Stack.Navigator>

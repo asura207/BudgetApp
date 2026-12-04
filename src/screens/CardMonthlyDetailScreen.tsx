@@ -4,10 +4,14 @@ import dayjs from 'dayjs';
 import { useFocusEffect } from '@react-navigation/native';
 import { Transaction } from '../types/budget';
 import { transactionDao } from '../database/transactionDao';
-import { formatNumberWithComma } from '../utils/budgetUtils';
 import { TransactionModal } from '../components/transaction/TransactionModal';
 import { recurringDao } from '../database/recurringDao';
 import { getRecurringOccurrencesForMonth } from '../utils/recurringUtils';
+
+const formatSignedAmount = (value: number): string => {
+  const sign = value < 0 ? '-' : '';
+  return `${sign}${Math.abs(value).toLocaleString()}`;
+};
 
 export const CardMonthlyDetailScreen = ({ route, navigation }: any) => {
   const { yearMonth, cardCompany } = route.params;
@@ -119,23 +123,38 @@ export const CardMonthlyDetailScreen = ({ route, navigation }: any) => {
   };
 
   const renderItem = ({ item }: { item: Transaction }) => {
-    const amt = (item.installmentType === 'INSTALLMENT' && item.installmentMonths > 1)
+    const isInstallment = item.installmentType === 'INSTALLMENT' && item.installmentMonths > 1;
+    const amt = isInstallment
       ? Math.round(item.amount / item.installmentMonths)
       : item.amount;
+    const isCancel = amt < 0;
 
     return (
       <View style={styles.card}>
         <TouchableOpacity style={styles.cardContent} onPress={() => handleTxPress(item)}>
           <View style={styles.cardHeader}>
             <Text style={styles.dateText}>{item.createdAt || item.date}</Text>
-            {item.installmentType === 'INSTALLMENT' && item.installmentMonths > 1 && (
+            <Text style={styles.paymentTypeBadge}>
+              {item.paymentType === 'CARD' ? `💳 ${item.cardCompany || '카드'}` : '💵 현금'}
+            </Text>
+            {isInstallment && (
               <Text style={styles.installmentBadge}>{item.installmentMonths}개월 할부</Text>
             )}
             {item.isRecurring && <Text style={styles.recurringBadge}>정기 결제</Text>}
+            {isCancel && <Text style={styles.cancelBadge}>취소/차감</Text>}
           </View>
           <View style={styles.cardBody}>
             <Text style={styles.merchantText}>{item.merchant}</Text>
-            <Text style={styles.amountText}>{formatNumberWithComma(amt)} 원</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={[styles.amountText, isCancel && styles.cancelAmountText]}>
+                {formatSignedAmount(amt)} 원
+              </Text>
+              {isInstallment && (
+                <Text style={styles.principalSubText}>
+                  (원금 {formatSignedAmount(item.amount)}원)
+                </Text>
+              )}
+            </View>
           </View>
         </TouchableOpacity>
         <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDeleteTx(item.id)}>
@@ -148,8 +167,10 @@ export const CardMonthlyDetailScreen = ({ route, navigation }: any) => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>{yearMonth} {cardCompany}</Text>
-        <Text style={styles.headerSubtitle}>총 결제 건수: {transactions.length}건  |  총 금액: {formatNumberWithComma(totalExpense)}원</Text>
+        <Text style={styles.headerTitle}>{yearMonth} · {cardCompany}</Text>
+        <Text style={styles.headerSubtitle}>
+          총 결제 건수: {transactions.length}건  |  해당 월 총 사용금액: {formatSignedAmount(totalExpense)}원
+        </Text>
       </View>
 
       <FlatList
@@ -214,6 +235,7 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginBottom: 8,
   },
@@ -221,6 +243,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#9E9E9E',
     marginRight: 8,
+  },
+  paymentTypeBadge: {
+    fontSize: 11,
+    color: '#616161',
+    backgroundColor: '#F5F5F5',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginRight: 6,
   },
   installmentBadge: {
     backgroundColor: '#E3F2FD',
@@ -240,6 +271,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
+    marginRight: 6,
+  },
+  cancelBadge: {
+    backgroundColor: '#E3F2FD',
+    color: '#1565C0',
+    fontSize: 10,
+    fontWeight: 'bold',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
   },
   cardBody: {
     flexDirection: 'row',
@@ -251,11 +292,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#212121',
     flex: 1,
+    marginRight: 8,
   },
   amountText: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#D32F2F',
+  },
+  cancelAmountText: {
+    color: '#1565C0',
+  },
+  principalSubText: {
+    fontSize: 11,
+    color: '#757575',
+    marginTop: 2,
   },
   deleteBtn: {
     backgroundColor: '#FFEBEE',
