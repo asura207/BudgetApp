@@ -213,6 +213,32 @@ export const initDatabase = (): void => {
           AND created_at IS NOT NULL;
       `);
     } catch (e) {}
+
+    // 적금/청약/저축 항목이 지출(EXPENSE)로 오분류되어 일일 소비 예산(빨간색 초과)에 합산되던 기존 레코드 보정
+    try {
+      safeDbExecute(`
+        UPDATE transactions
+        SET category_type = 'SAVINGS'
+        WHERE category_type = 'EXPENSE'
+          AND (
+            merchant LIKE '%적금%'
+            OR merchant LIKE '%청약%'
+            OR merchant LIKE '%청년도약%'
+            OR (merchant LIKE '%저축%' AND merchant NOT LIKE '%저축은행%')
+          );
+      `);
+      safeDbExecute(`
+        UPDATE recurring_rules
+        SET category_type = 'SAVINGS'
+        WHERE category_type = 'EXPENSE'
+          AND (
+            merchant LIKE '%적금%'
+            OR merchant LIKE '%청약%'
+            OR merchant LIKE '%청년도약%'
+            OR (merchant LIKE '%저축%' AND merchant NOT LIKE '%저축은행%')
+          );
+      `);
+    } catch (e) {}
   } catch (fatal) {
     console.error('Database Initialization Fatal Error:', fatal);
   }

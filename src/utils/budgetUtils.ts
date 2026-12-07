@@ -1,4 +1,26 @@
 import dayjs from 'dayjs';
+import { CategoryType } from '../types/budget';
+
+const SAVINGS_MERCHANT_REGEX = /(적금|청약|청년도약|저축(?!은행))/;
+
+export const isSavingsMerchant = (merchant?: string): boolean => {
+  if (!merchant) return false;
+  return SAVINGS_MERCHANT_REGEX.test(merchant.trim());
+};
+
+export const getEffectiveCategoryType = (
+  categoryType?: CategoryType | string,
+  merchant?: string
+): CategoryType => {
+  const normalized = String(categoryType || '').trim().toUpperCase();
+  if (normalized === 'SAVINGS' || categoryType === '적금' || categoryType === '적금/저축') {
+    return 'SAVINGS';
+  }
+  if (isSavingsMerchant(merchant)) {
+    return 'SAVINGS';
+  }
+  return 'EXPENSE';
+};
 
 export const calculateDailyBudget = (
   monthlyBudget: number,

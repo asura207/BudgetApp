@@ -23,6 +23,7 @@ import {
   setViewMode,
 } from "../storage/mmkv";
 import { Holiday, RecurringRule, Transaction } from "../types/budget";
+import { getEffectiveCategoryType } from "../utils/budgetUtils";
 import { APP_SECRETS } from "../config/appSecrets";
 
 const { SmsHistoryParserModule } = NativeModules;
@@ -452,7 +453,10 @@ export const backupService = {
             const tx: Transaction = {
               id: String(rawTx.id),
               date: rawTx.date,
-              categoryType: rawTx.categoryType || rawTx.category_type || "EXPENSE",
+              categoryType: getEffectiveCategoryType(
+                rawTx.categoryType || rawTx.category_type,
+                rawTx.merchant || "",
+              ),
               amount: Number(rawTx.amount),
               merchant: rawTx.merchant || "",
               paymentType: rawTx.paymentType || rawTx.payment_type || "CARD",
@@ -522,10 +526,52 @@ export const backupService = {
         });
       }
 
-      // 5. 정기 결제 내역 복구
-      if (Array.isArray(data.recurringRules)) {
-        data.recurringRules.forEach((rule) => {
+      // 5. 정기 결제 내역 복구 (camelCase / snake_case 호환 및 적금 구분 보정)
+      const rawRecurringRules =
+        data.recurringRules || (data as any).recurring_rules;
+      if (Array.isArray(rawRecurringRules)) {
+        rawRecurringRules.forEach((rawRule: any) => {
           try {
+            let parsedDays: number[] = [];
+            if (Array.isArray(rawRule.daysOfWeek)) {
+              parsedDays = rawRule.daysOfWeek.map((d: any) => Number(d));
+            } else if (typeof rawRule.days_of_week === "string") {
+              try {
+                parsedDays = JSON.parse(rawRule.days_of_week);
+              } catch (e) {}
+            } else if (Array.isArray(rawRule.days_of_week)) {
+              parsedDays = rawRule.days_of_week.map((d: any) => Number(d));
+            }
+
+            const merchantStr = rawRule.merchant || "";
+            const rule: RecurringRule = {
+              id: String(rawRule.id),
+              dayOfMonth: Number(
+                rawRule.dayOfMonth ?? rawRule.day_of_month ?? 1,
+              ),
+              isDaily: Boolean(rawRule.isDaily ?? rawRule.is_daily),
+              repeatType:
+                rawRule.repeatType ||
+                rawRule.repeat_type ||
+                (rawRule.isDaily || rawRule.is_daily ? "DAILY" : "MONTHLY_DAY"),
+              daysOfWeek: parsedDays,
+              startDate: rawRule.startDate || rawRule.start_date || undefined,
+              categoryType: getEffectiveCategoryType(
+                rawRule.categoryType || rawRule.category_type,
+                merchantStr,
+              ),
+              amount: Number(rawRule.amount),
+              merchant: merchantStr,
+              paymentType:
+                rawRule.paymentType || rawRule.payment_type || "CARD",
+              cardCompany:
+                rawRule.cardCompany || rawRule.card_company || undefined,
+              installmentType:
+                rawRule.installmentType ||
+                rawRule.installment_type ||
+                "LUMP_SUM",
+              createdAt: rawRule.createdAt || rawRule.created_at || undefined,
+            };
             recurringDao.insertRecurringRule(rule);
           } catch (e) {
             // Ignore

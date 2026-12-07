@@ -23,6 +23,7 @@ import {
   calculateWeeklyRemainingBudget,
   formatNumberWithComma,
   parseNumberFromComma,
+  getEffectiveCategoryType,
 } from '../utils/budgetUtils';
 import {
   InstallmentDetailModal,
@@ -267,28 +268,39 @@ export const MainCalendarScreen: React.FC<MainCalendarScreenProps> = ({
     const savingsTotals: { [date: string]: number } = {};
 
     targetMonths.forEach((ym) => {
-      // 1. 저장된 실제 거래 내역 조회
+      // 1. 저장된 실제 거래 내역 조회 (적금은 소비 합계에서 철저히 제외)
       const txs = transactionDao.getTransactionsByMonth(ym);
       txs.forEach((tx) => {
-        if (tx.categoryType === 'EXPENSE') {
+        const effectiveCategory = getEffectiveCategoryType(tx.categoryType, tx.merchant);
+        if (effectiveCategory === 'SAVINGS') {
+          savingsTotals[tx.date] = (savingsTotals[tx.date] || 0) + tx.amount;
+        } else {
           if (tx.installmentType === 'INSTALLMENT' && tx.installmentMonths > 1) {
             const monthlyAmount = Math.round(tx.amount / tx.installmentMonths);
             expenseTotals[tx.date] = (expenseTotals[tx.date] || 0) + monthlyAmount;
           } else {
             expenseTotals[tx.date] = (expenseTotals[tx.date] || 0) + tx.amount;
           }
-        } else if (tx.categoryType === 'SAVINGS') {
-          savingsTotals[tx.date] = (savingsTotals[tx.date] || 0) + tx.amount;
         }
       });
 
-      // 2. 정기 결제 규칙 반영 (전월 말 공휴일/주말 이관분 포함)
+      // 2. 정기 결제 규칙 반영 (전월 말 공휴일/주말 이관분 포함, 적금은 소비 합계에서 철저히 제외)
       const occurrences = getRecurringOccurrencesForMonth(recurringRules, ym);
       occurrences.forEach(({ rule, effectiveDate }) => {
-        if (rule.categoryType === 'EXPENSE') {
-          expenseTotals[effectiveDate] = (expenseTotals[effectiveDate] || 0) + rule.amount;
-        } else if (rule.categoryType === 'SAVINGS') {
+        const alreadyInDb = txs.some(
+          (tx) =>
+            tx.isRecurring &&
+            tx.merchant === rule.merchant &&
+            tx.amount === rule.amount &&
+            tx.date === effectiveDate
+        );
+        if (alreadyInDb) return;
+
+        const effectiveCategory = getEffectiveCategoryType(rule.categoryType, rule.merchant);
+        if (effectiveCategory === 'SAVINGS') {
           savingsTotals[effectiveDate] = (savingsTotals[effectiveDate] || 0) + rule.amount;
+        } else {
+          expenseTotals[effectiveDate] = (expenseTotals[effectiveDate] || 0) + rule.amount;
         }
       });
     });

@@ -2,6 +2,7 @@ import { DeviceEventEmitter } from 'react-native';
 import dayjs from 'dayjs';
 import { safeDbExecute } from './db';
 import { RecurringRule, RepeatType } from '../types/budget';
+import { getEffectiveCategoryType } from '../utils/budgetUtils';
 
 export const recurringDao = {
   insertRecurringRule(rule: RecurringRule): void {
@@ -84,7 +85,7 @@ export const recurringDao = {
         repeatType,
         daysOfWeek,
         startDate: row.start_date || dayjs().format('YYYY-MM-DD'),
-        categoryType: row.category_type,
+        categoryType: getEffectiveCategoryType(row.category_type, row.merchant),
         amount: row.amount,
         merchant: row.merchant,
         paymentType: row.payment_type,

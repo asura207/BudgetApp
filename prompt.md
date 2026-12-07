@@ -246,3 +246,5 @@
 - **자동 수신 내역 수동 삭제 시 재동기화 영구 차단(`ignored_transactions` & `sync_signature`) 및 원격 백업 연동**:
   - `db.ts`, `transactionDao.ts`, `nativeParserBridge.ts`, `TransactionModal.tsx`: 자동 파싱 건에만 원본 식별자 `sync_signature`를 부여·보존하여 사용처/금액 수정 후 삭제하더라도 재동기화(SMS/MMS/RCS/Push) 시 재등록을 완벽 차단하고, 수동 직접 입력 내역 삭제 시에는 블랙리스트에 쌓이지 않도록 분리.
   - `backupService.ts`: 로컬/원격 백업 JSON 페이로드에 `ignoredTransactions: string[]` 및 각 거래의 `syncSignature`를 포함해 FastAPI 백엔드로 전송하고, 복원 시 거래 복구 이전에 블랙리스트를 최우선 복원(`ignoredTransactions` / `ignored_transactions` 및 문자열/객체 배열 모두 호환).
+- **달력 일일 권장 예산 초과(빨간색) 판정에서 적금/저축 제외 보정**:
+  - `budgetUtils.ts`(`isSavingsMerchant`, `getEffectiveCategoryType`), `db.ts`, `nativeParserBridge.ts`, `transactionDao.ts`, `recurringDao.ts`, `MainCalendarScreen.tsx`, `TransactionModal.tsx`, `RecurringRuleModal.tsx`, `backupService.ts`: 자동 파싱(SMS/푸시)이나 입력 기본값, 원격 복원 시 `적금/청약/청년도약/저축(저축은행 제외)` 항목이 지출(`EXPENSE`)로 들어가 소비+적금 합산으로 달력 금액이 빨간색으로 변하던 문제를 수정하여, 적금은 소비 합계(`dailyExpenseTotals`)에서 완전히 제외하고 순수 소비 금액만이 일일 권장 예산(예: 8만원)을 초과했을 때만 빨간색으로 표기되도록 개선.

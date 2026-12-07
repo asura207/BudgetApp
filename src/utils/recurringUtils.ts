@@ -1,5 +1,6 @@
 import { RecurringRule } from '../types/budget';
 import { getNextBusinessDay } from './dateUtils';
+import { getEffectiveCategoryType } from './budgetUtils';
 
 export interface RecurringOccurrence {
   rule: RecurringRule;
@@ -55,10 +56,11 @@ export const getRecurringOccurrencesForMonth = (
     const rule = rules[rIdx];
     const ruleStartStr = (rule.startDate || rule.createdAt || `${yearMonth}-01`).slice(0, 10);
     const repeatType = rule.repeatType || (rule.isDaily ? 'DAILY' : 'MONTHLY_DAY');
-    // 매월 지정일(MONTHLY_DAY) 지출만 비영업일(주말/공휴일) 시 다음 영업일로 이관
+    // 매월 지정일(MONTHLY_DAY) 지출만 비영업일(주말/공휴일) 시 다음 영업일로 이관 (적금은 날짜 고정)
     // 특정 요일(WEEKLY_DAYS: 매주 토요일 등)과 매일 반복(DAILY)은 사용자가 지정한 요일/날짜에 그대로 표시
+    const effectiveCategory = getEffectiveCategoryType(rule.categoryType, rule.merchant);
     const shouldRolloverToBusinessDay =
-      rule.categoryType === 'EXPENSE' && repeatType === 'MONTHLY_DAY';
+      effectiveCategory === 'EXPENSE' && repeatType === 'MONTHLY_DAY';
     const daysOfWeekSet =
       repeatType === 'WEEKLY_DAYS'
         ? new Set((rule.daysOfWeek || []).map((d) => Number(d)))

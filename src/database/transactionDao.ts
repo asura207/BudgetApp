@@ -2,6 +2,22 @@ import { DeviceEventEmitter } from 'react-native';
 import { safeDbExecute } from './db';
 import { Transaction } from '../types/budget';
 import { parseExceptionDao } from './parseExceptionDao';
+import { getEffectiveCategoryType } from '../utils/budgetUtils';
+
+const mapRowToTransaction = (row: any): Transaction => ({
+  id: row.id,
+  date: row.date,
+  categoryType: getEffectiveCategoryType(row.category_type, row.merchant),
+  amount: row.amount,
+  merchant: row.merchant,
+  paymentType: row.payment_type,
+  cardCompany: row.card_company || undefined,
+  installmentType: row.installment_type,
+  installmentMonths: row.installment_months,
+  isRecurring: Boolean(row.is_recurring),
+  createdAt: row.created_at,
+  syncSignature: row.sync_signature || undefined,
+});
 
 export const transactionDao = {
   insertTransaction(tx: Transaction): void {
@@ -231,20 +247,7 @@ export const transactionDao = {
     );
 
     const rows = result.rows?._array || [];
-    return rows.map((row: any) => ({
-      id: row.id,
-      date: row.date,
-      categoryType: row.category_type,
-      amount: row.amount,
-      merchant: row.merchant,
-      paymentType: row.payment_type,
-      cardCompany: row.card_company || undefined,
-      installmentType: row.installment_type,
-      installmentMonths: row.installment_months,
-      isRecurring: Boolean(row.is_recurring),
-      createdAt: row.created_at,
-      syncSignature: row.sync_signature || undefined,
-    }));
+    return rows.map(mapRowToTransaction);
   },
 
   getTransactionsByMonth(yearMonthStr: string): Transaction[] {
@@ -254,20 +257,7 @@ export const transactionDao = {
     );
 
     const rows = result.rows?._array || [];
-    return rows.map((row: any) => ({
-      id: row.id,
-      date: row.date,
-      categoryType: row.category_type,
-      amount: row.amount,
-      merchant: row.merchant,
-      paymentType: row.payment_type,
-      cardCompany: row.card_company || undefined,
-      installmentType: row.installment_type,
-      installmentMonths: row.installment_months,
-      isRecurring: Boolean(row.is_recurring),
-      createdAt: row.created_at,
-      syncSignature: row.sync_signature || undefined,
-    }));
+    return rows.map(mapRowToTransaction);
   },
 
   getTransactionsByYear(yearStr: string): Transaction[] {
@@ -277,20 +267,7 @@ export const transactionDao = {
     );
 
     const rows = result.rows?._array || [];
-    return rows.map((row: any) => ({
-      id: row.id,
-      date: row.date,
-      categoryType: row.category_type,
-      amount: row.amount,
-      merchant: row.merchant,
-      paymentType: row.payment_type,
-      cardCompany: row.card_company || undefined,
-      installmentType: row.installment_type,
-      installmentMonths: row.installment_months,
-      isRecurring: Boolean(row.is_recurring),
-      createdAt: row.created_at,
-      syncSignature: row.sync_signature || undefined,
-    }));
+    return rows.map(mapRowToTransaction);
   },
 
   getAllInstallmentTransactions(): Transaction[] {
@@ -299,19 +276,8 @@ export const transactionDao = {
     );
 
     const rows = result.rows?._array || [];
-    return rows.map((row: any) => ({
-      id: row.id,
-      date: row.date,
-      categoryType: row.category_type,
-      amount: row.amount,
-      merchant: row.merchant,
-      paymentType: row.payment_type,
-      cardCompany: row.card_company || undefined,
-      installmentType: row.installment_type,
-      installmentMonths: row.installment_months,
-      isRecurring: Boolean(row.is_recurring),
-      createdAt: row.created_at,
-      syncSignature: row.sync_signature || undefined,
-    }));
+    return rows
+      .map(mapRowToTransaction)
+      .filter((tx: Transaction) => tx.categoryType === 'EXPENSE');
   },
 };

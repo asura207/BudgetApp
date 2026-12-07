@@ -18,7 +18,11 @@ import {
   InstallmentType,
   RepeatType,
 } from '../../types/budget';
-import { formatNumberWithComma, parseNumberFromComma } from '../../utils/budgetUtils';
+import {
+  formatNumberWithComma,
+  parseNumberFromComma,
+  isSavingsMerchant,
+} from '../../utils/budgetUtils';
 
 interface RecurringRuleModalProps {
   visible: boolean;
@@ -380,7 +384,12 @@ export const RecurringRuleModal: React.FC<RecurringRuleModalProps> = ({
               style={styles.input}
               placeholder="예: 넷플릭스, 주택청약"
               value={merchant}
-              onChangeText={setMerchant}
+              onChangeText={(text) => {
+                setMerchant(text);
+                if (!initialData && isSavingsMerchant(text)) {
+                  handleCategoryTypeChange('SAVINGS');
+                }
+              }}
               autoCapitalize="none"
               autoCorrect={false}
               disableFullscreenUI={true}

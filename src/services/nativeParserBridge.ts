@@ -1,6 +1,7 @@
 import { DeviceEventEmitter, EmitterSubscription } from 'react-native';
 import { transactionDao } from '../database/transactionDao';
 import { Transaction } from '../types/budget';
+import { getEffectiveCategoryType } from '../utils/budgetUtils';
 
 let lastEventKey = '';
 let lastEventTime = 0;
@@ -38,7 +39,7 @@ export const subscribeNativePaymentEvents = (
         const tx: Transaction = {
           id: `${now}_${Math.random().toString(36).substring(2, 7)}`,
           date: event.date,
-          categoryType: 'EXPENSE',
+          categoryType: getEffectiveCategoryType('EXPENSE', event.merchant),
           amount: event.amount,
           merchant: event.merchant,
           paymentType: event.paymentType === 'CASH' ? 'CASH' : 'CARD',

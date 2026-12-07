@@ -15,7 +15,11 @@ import {
   PaymentType,
   InstallmentType,
 } from '../../types/budget';
-import { formatNumberWithComma, parseNumberFromComma } from '../../utils/budgetUtils';
+import {
+  formatNumberWithComma,
+  parseNumberFromComma,
+  isSavingsMerchant,
+} from '../../utils/budgetUtils';
 
 interface TransactionModalProps {
   visible: boolean;
@@ -200,7 +204,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               style={styles.input}
               placeholder="예: 스타벅스, 청약저축"
               value={merchant}
-              onChangeText={setMerchant}
+              onChangeText={(text) => {
+                setMerchant(text);
+                if (!initialData && isSavingsMerchant(text)) {
+                  setCategoryType('SAVINGS');
+                }
+              }}
               autoCapitalize="none"
               autoCorrect={false}
               disableFullscreenUI={true}
