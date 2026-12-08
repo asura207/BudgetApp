@@ -26,3 +26,8 @@ app.secrets.json
 .env.*
 !.env.example
 android/app/src/main/assets/index.android.bundle
+
+# Compiled APK outputs (contain bundled app secrets)
+*.apk
+install/
+
